@@ -3,8 +3,10 @@ import { jsPDF } from "jspdf";
 import "./Invoice.css";
 import "jspdf-autotable";
 import signature from "./Images/MIsignature.png";
-import logo from "./Images/Logo3.png";
 import { ToWords } from "to-words";
+import { Plus, Trash2 } from "lucide-react";
+import MobileTopBar from "../components/MobileTopBar";
+import { QuoteSummaryPanel } from "../components/DocSummary";
 
 function QuotationGenerator() {
   const [name, setName] = useState("");
@@ -20,24 +22,29 @@ function QuotationGenerator() {
   const [netProfitAmount, setNetProfitAmount] = useState("");
   const [transportChargesAmount, setTransportChargesAmount] = useState("");
 
-  // State for fabrication charges
   const [fabricationChargesUnit, setFabricationChargesUnit] = useState("");
   const [fabricationChargesQuantity, setFabricationChargesQuantity] =
     useState("");
   const [fabricationChargesRate, setFabricationChargesRate] = useState("");
 
-  const getCurrentDate = () => {
+  const [invoiceDate, setInvoiceDate] = useState(() => {
     const today = new Date();
     const yyyy = today.getFullYear();
     const mm = String(today.getMonth() + 1).padStart(2, "0");
     const dd = String(today.getDate()).padStart(2, "0");
-    return `${dd}/${mm}/${yyyy}`;
-  };
-
-  const [invoiceDate, setInvoiceDate] = useState(getCurrentDate());
+    return `${yyyy}-${mm}-${dd}`;
+  });
 
   const [items, setItems] = useState([
-    { description: "", quantity: 1, wpm: "", totalKg: 0, rate: "", amount: 0, unit: "" },
+    {
+      description: "",
+      quantity: 1,
+      wpm: "",
+      totalKg: 0,
+      rate: "",
+      amount: 0,
+      unit: "",
+    },
   ]);
 
   const handleInputChange = (index, e) => {
@@ -49,13 +56,11 @@ function QuotationGenerator() {
     const rate = parseFloat(values[index].rate) || 0;
 
     if (wpm > 0) {
-      // If WPM is present, calculate totalKg and amount based on WPM
-      values[index].totalKg = quantity * wpm;
-      values[index].amount = values[index].totalKg * rate;
+      values[index].totalKg = Number((quantity * wpm).toFixed(2));
+      values[index].amount = Number((values[index].totalKg * rate).toFixed(2));
     } else {
-      // If WPM is not present, calculate amount directly from quantity and rate
-      values[index].totalKg = 0; // Reset totalKg as WPM is not considered
-      values[index].amount = quantity * rate;
+      values[index].totalKg = 0;
+      values[index].amount = Number((quantity * rate).toFixed(2));
     }
 
     setItems(values);
@@ -75,51 +80,41 @@ function QuotationGenerator() {
           unit: "",
         },
       ]);
-    } else {
-      console.log("Cannot add more than 15 items");
     }
   };
 
   const removeItem = (index) => {
+    if (items.length === 1) return;
     const values = [...items];
     values.splice(index, 1);
     setItems(values);
   };
 
-  const fabricationChargesAmount =
-    (parseFloat(fabricationChargesQuantity) || 0) *
-    (parseFloat(fabricationChargesRate) || 0);
-  const calculateTotal = () => {
-    // Fixed amounts
-    const fabricationExpense = parseFloat(fabricationExpenseAmount || 0);
-    const wastage = parseFloat(wastageAmount) || 0;
-    const fabricationCharges = parseFloat(fabricationChargesAmount || 0);
-    const netProfit = parseFloat(netProfitAmount) || 0;
-    const transportCharges = parseFloat(transportChargesAmount) || 0;
+  const fabricationChargesAmount = Number(
+    (
+      (parseFloat(fabricationChargesQuantity) || 0) *
+      (parseFloat(fabricationChargesRate) || 0)
+    ).toFixed(2)
+  );
 
-    // Calculate total from items
-    const itemsTotal = items.reduce((acc, item) => acc + (item.amount || 0), 0);
+  const itemsTotal = items.reduce((acc, item) => acc + (item.amount || 0), 0);
 
-    // Add fixed amounts
-    return (
-      itemsTotal +
-      fabricationExpense +
-      wastage +
-      fabricationCharges +
-      netProfit +
-      transportCharges
-    );
-  };
+  const extraChargesTotal =
+    (parseFloat(fabricationExpenseAmount) || 0) +
+    (parseFloat(wastageAmount) || 0) +
+    (parseFloat(fabricationChargesAmount) || 0) +
+    (parseFloat(netProfitAmount) || 0) +
+    (parseFloat(transportChargesAmount) || 0);
+
+  const calculateTotal = () => itemsTotal + extraChargesTotal;
 
   const calculateKg = () => {
-    return items.reduce((acc, item) => acc + item.totalKg, 0);
+    return items.reduce((acc, item) => acc + (item.totalKg || 0), 0);
   };
 
   const generatePDF = () => {
     const doc = new jsPDF();
 
-    // Header Section
-    // doc.addImage(logo, "PNG", 14, 12, 30, 30);
     doc.setFontSize(40);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(0, 0, 102);
@@ -136,14 +131,12 @@ function QuotationGenerator() {
     doc.text("Mobile: +91 8073 761 599", 122, 40);
     doc.line(14, 50, 200, 50);
 
-    // Quotation Title
     doc.setFontSize(16);
     doc.setFont("helvetica", "bold");
     doc.text(`Quotation`, 94, 48);
 
-    // Quotation Details
     doc.setFontSize(10);
-    doc.text(`Date: ${invoiceDate.split('-').reverse().join('-')}`, 14, 58);
+    doc.text(`Date: ${invoiceDate.split("-").reverse().join("-")}`, 14, 58);
     doc.text(`Ref: ${name}`, 14, 63);
     doc.text(`${address}`, 20, 68);
     doc.text(`Project: ${project}`, 20, 78);
@@ -155,9 +148,8 @@ function QuotationGenerator() {
       90
     );
     const totalAmount = calculateTotal();
-
     const totalKg = calculateKg();
-    // Table Data
+
     const headers = [
       [
         "No",
@@ -183,128 +175,87 @@ function QuotationGenerator() {
       ],
     ];
 
-    // Map dynamic rows from `items`
-const dynamicRows = items.map((item, index) => [
-  index + 1, // Numbering starts from 1 for dynamic rows
-  item.description,
-  item.wpm || "",
-  item.unit || "",
-  item.quantity || "",
-  item.totalKg ? item.totalKg.toFixed(2) : "",
-  item.rate || "",
-  item.amount ? item.amount.toFixed(2) : "",
-]);
+    const dynamicRows = items.map((item, index) => [
+      index + 1,
+      item.description,
+      item.wpm || "",
+      item.unit || "",
+      item.quantity || "",
+      item.totalKg ? item.totalKg.toFixed(2) : "",
+      item.rate || "",
+      item.amount ? item.amount.toFixed(2) : "",
+    ]);
 
-// Calculate starting index for fixed rows
-const startIndexForFixedRows = dynamicRows.length + 1;
+    const startIndexForFixedRows = dynamicRows.length + 1;
 
-// Define fixed rows with dynamic numbering
-const fixedRows = [
-  [
-    `${startIndexForFixedRows}`,
-    "Fabrication Expense",
-    "",
-    "",
-    "",
-    "",
-    "",
-    fabricationExpenseAmount
-      ? parseFloat(fabricationExpenseAmount).toFixed(2)
-      : "",
-  ],
-  [
-    `${startIndexForFixedRows + 1}`,
-    "Wastage",
-    "",
-    "",
-    "",
-    "",
-    "",
-    wastageAmount ? parseFloat(wastageAmount).toFixed(2) : "",
-  ],
-  [
-    `${startIndexForFixedRows + 2}`,
-    "Fabrication Charges",
-    "",
-    fabricationChargesUnit || "",
-    fabricationChargesQuantity || "",
-    "",
-    fabricationChargesRate
-      ? parseFloat(fabricationChargesRate).toFixed(2)
-      : "",
-    fabricationChargesAmount
-      ? parseFloat(fabricationChargesAmount).toFixed(2)
-      : "",
-  ],
-  [
-    `${startIndexForFixedRows + 3}`,
-    "Net Profit",
-    "",
-    "",
-    "",
-    "",
-    "",
-    netProfitAmount ? parseFloat(netProfitAmount).toFixed(2) : "",
-  ],
-  [
-    `${startIndexForFixedRows + 4}`,
-    "Transport Charges",
-    "",
-    "",
-    "",
-    "",
-    "",
-    transportChargesAmount
-      ? parseFloat(transportChargesAmount).toFixed(2)
-      : "",
-  ],
-];
+    const fixedRows = [
+      [
+        `${startIndexForFixedRows}`,
+        "Fabrication Expense",
+        "",
+        "",
+        "",
+        "",
+        "",
+        fabricationExpenseAmount
+          ? parseFloat(fabricationExpenseAmount).toFixed(2)
+          : "",
+      ],
+      [
+        `${startIndexForFixedRows + 1}`,
+        "Wastage",
+        "",
+        "",
+        "",
+        "",
+        "",
+        wastageAmount ? parseFloat(wastageAmount).toFixed(2) : "",
+      ],
+      [
+        `${startIndexForFixedRows + 2}`,
+        "Fabrication Charges",
+        "",
+        fabricationChargesUnit || "",
+        fabricationChargesQuantity || "",
+        "",
+        fabricationChargesRate
+          ? parseFloat(fabricationChargesRate).toFixed(2)
+          : "",
+        fabricationChargesAmount
+          ? parseFloat(fabricationChargesAmount).toFixed(2)
+          : "",
+      ],
+      [
+        `${startIndexForFixedRows + 3}`,
+        "Net Profit",
+        "",
+        "",
+        "",
+        "",
+        "",
+        netProfitAmount ? parseFloat(netProfitAmount).toFixed(2) : "",
+      ],
+      [
+        `${startIndexForFixedRows + 4}`,
+        "Transport Charges",
+        "",
+        "",
+        "",
+        "",
+        "",
+        transportChargesAmount
+          ? parseFloat(transportChargesAmount).toFixed(2)
+          : "",
+      ],
+    ];
 
-// Combine dynamic rows and fixed rows
-let data = [...dynamicRows, ...fixedRows];
+    let data = [...dynamicRows, ...fixedRows];
 
-// Ensure table rows are exactly 15
-const minRows = 15;
-while (data.length < minRows) {
-  data.push(["", "", "", "", "", "", "", ""]);
-}
+    const minRows = 15;
+    while (data.length < minRows) {
+      data.push(["", "", "", "", "", "", "", ""]);
+    }
 
-// Define table with headers, body, and footer
-doc.autoTable({
-  head: headers,
-  body: data,
-  foot: footer,
-  startY: 94,
-  theme: "grid",
-  headStyles: {
-    fillColor: [0, 0, 102],
-    textColor: [255, 255, 255],
-    fontSize: 9,
-    halign: "center",
-  },
-  footStyles: {
-    fillColor: [255, 255, 255],
-    textColor: [0, 0, 0],
-    fontSize: 9,
-    halign: "right",
-  },
-  bodyStyles: { fontSize: 9 },
-  alternateRowStyles: { fillColor: [245, 245, 245] },
-  columnStyles: {
-    2: { halign: "center" },
-    3: { halign: "center" },
-    4: { halign: "center" },
-    5: { halign: "right" },
-    6: { halign: "right" },
-    7: { halign: "right" },
-  },
-});
-
-
-    // Combine fixed rows and dynamic rows
-  
-
-    // Define table with headers, body, and footer
     doc.autoTable({
       head: headers,
       body: data,
@@ -335,7 +286,6 @@ doc.autoTable({
       },
     });
 
-    // Amount in Words
     const toWords = new ToWords({
       localeCode: "en-IN",
       converterOptions: {
@@ -348,7 +298,6 @@ doc.autoTable({
     doc.text(`${sfAmount}`, 14, doc.lastAutoTable.finalY + 3);
     doc.text(`In Words: ${inWords}`, 14, doc.lastAutoTable.finalY + 12);
 
-    // Footer Section
     doc.line(
       14,
       doc.lastAutoTable.finalY + 14,
@@ -374,279 +323,496 @@ doc.autoTable({
     generatePDF();
   };
 
+  const totalKg = calculateKg();
+  const grandTotal = calculateTotal();
+
   return (
-    <div className="invoice-container">
-      <div className="invoice-header">
-        <h2>Generate Quotation</h2>
-      </div>
-      <form className="invoice-form" onSubmit={handleSubmit}>
-        <div className="input-group">
-          <div>
-            <label>Date:</label>
-            <input
-              type="date"
-              value={invoiceDate}
-              onChange={(e) => setInvoiceDate(e.target.value)}
-              required
-            />
-          </div>
-        </div>
+    <div className="doc-page theme-mi">
+      <MobileTopBar
+        title="Quotation"
+        company="Misba Enterprises"
+        backTo="/MiHome"
+        switchTo="/SaQuote"
+        switchLabel="Steel Art"
+      />
 
-        <div className="input-group">
-          <label style={{ fontWeight: "bold", fontSize: "20px" }}>
-            Quotation To
-          </label>
-          <div>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Enter Comapny Name"
-              required
-            />
-          </div>
+      <main className="invoice-container">
+        <form onSubmit={handleSubmit}>
+          <div className="doc-layout">
+            <div className="doc-main-col">
+              <section className="form-section">
+                <div className="form-section-header">
+                  <h2 className="form-section-title">Quotation To</h2>
+                  <span className="form-section-meta tabular-nums">
+                    {invoiceDate.split("-").reverse().join("/")}
+                  </span>
+                </div>
 
-          <div>
-            <label></label>
-            <input
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Enter Address"
-            />
-          </div>
-          <div>
-            <label> </label>
-            <input
-              type="text"
-              value={project}
-              onChange={(e) => setProject(e.target.value)}
-              placeholder="Enter Project "
-            />
-          </div>
-          <div>
-            <label> </label>
-            <input
-              type="text"
-              value={attendName}
-              onChange={(e) => setAttendName(e.target.value)}
-              placeholder="Enter Attend Name "
-            />
-          </div>
+                <div className="field-stack">
+                  <div className="field-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="mi-q-date">
+                        Date<span className="field-required">*</span>
+                      </label>
+                      <input
+                        id="mi-q-date"
+                        type="date"
+                        value={invoiceDate}
+                        onChange={(e) => setInvoiceDate(e.target.value)}
+                        required
+                      />
+                    </div>
 
-          <div>
-            <label> </label>
-            <input
-              type="text"
-              value={quotainName}
-              onChange={(e) => setQuotainName(e.target.value)}
-              placeholder="Enter Quotaion "
-            />
-          </div>
-        
-        </div>
+                    <div className="field">
+                      <label className="field-label" htmlFor="mi-q-attn">
+                        Kind Attn (Mr.)
+                      </label>
+                      <input
+                        id="mi-q-attn"
+                        type="text"
+                        value={attendName}
+                        onChange={(e) => setAttendName(e.target.value)}
+                        placeholder="Contact person"
+                      />
+                    </div>
+                  </div>
 
-        
+                  <div className="field">
+                    <label className="field-label" htmlFor="mi-q-company">
+                      Company / Client Name
+                      <span className="field-required">*</span>
+                    </label>
+                    <input
+                      id="mi-q-company"
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Enter company name"
+                      required
+                    />
+                  </div>
 
-        <h3>Items</h3>
-        {items.map((item, index) => (
-          <div className="item-row" key={index}>
-            <div className="input-group">
-              <div>
-                <label></label>
-                <input
-                  type="text"
-                  name="description"
-                  value={item.description}
-                  onChange={(e) => handleInputChange(index, e)}
-                  placeholder="Enter Item Description"
-                />
-              </div>
+                  <div className="field-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="mi-q-project">
+                        Project
+                      </label>
+                      <input
+                        id="mi-q-project"
+                        type="text"
+                        value={project}
+                        onChange={(e) => setProject(e.target.value)}
+                        placeholder="Project name"
+                      />
+                    </div>
 
-              <div>
-                <label>Weight per mtr</label>
-                <input
-                  type="text"
-                  name="wpm"
-                  value={item.wpm}
-                  onChange={(e) => handleInputChange(index, e)}
-                  placeholder="Enter Weight"
-                />
-              </div>
-              <div>
-                <label></label>
-                <input
-                  type="text"
-                  name="unit"
-                  value={item.unit}
-                  onChange={(e) => handleInputChange(index, e)}
-                  placeholder="Enter Unit"
-                />
-              </div>
-              <div>
-                <label>Quantity:</label>
-                <input
-                  type="number"
-                  name="quantity"
-                  value={item.quantity}
-                  onChange={(e) => handleInputChange(index, e)}
-                  min="1"
-                  step="any"
-                />
-              </div>
+                    <div className="field">
+                      <label className="field-label" htmlFor="mi-q-subject">
+                        Quotation Subject
+                      </label>
+                      <input
+                        id="mi-q-subject"
+                        type="text"
+                        value={quotainName}
+                        onChange={(e) => setQuotainName(e.target.value)}
+                        placeholder="Scope or title"
+                      />
+                    </div>
+                  </div>
 
-              <div>
-                <label>Total kg</label>
-                <input type="text" value={item.totalKg} readOnly />
-              </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="mi-q-address">
+                      Address
+                    </label>
+                    <input
+                      id="mi-q-address"
+                      type="text"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="Client or site address"
+                    />
+                  </div>
+                </div>
+              </section>
 
-              <div>
-                <label>Rate:</label>
-                <input
-                  type="number"
-                  name="rate"
-                  value={item.rate}
-                  onChange={(e) => handleInputChange(index, e)}
-                  min="0"
-                  step="any"
-                  required
-                />
-              </div>
-              <div>
-                <label></label>
-                <input type="text" value={item.amount} readOnly />
-              </div>
+              <section className="form-section">
+                <div className="form-section-header">
+                  <h2 className="form-section-title">Material Items</h2>
+                  <span className="form-section-meta tabular-nums">
+                    {items.length} / 15
+                  </span>
+                </div>
+
+                <div className="items-list">
+                  {items.map((item, index) => (
+                    <div className="item-block" key={index}>
+                      <div className="item-block-header">
+                        <span className="item-index">
+                          Item {index + 1}
+                          {item.totalKg > 0 && (
+                            <span className="form-section-meta tabular-nums">
+                              {" "}
+                              · {item.totalKg.toFixed(2)} kg
+                            </span>
+                          )}
+                        </span>
+                        <div className="item-amount-preview">
+                          <span className="item-amount-value">
+                            ₹{(Number(item.amount) || 0).toLocaleString("en-IN", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </span>
+                          {items.length > 1 && (
+                            <button
+                              className="item-remove-btn"
+                              type="button"
+                              onClick={() => removeItem(index)}
+                              aria-label={`Remove item ${index + 1}`}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="field">
+                        <label
+                          className="field-label"
+                          htmlFor={`mi-q-desc-${index}`}
+                        >
+                          Description
+                        </label>
+                        <input
+                          id={`mi-q-desc-${index}`}
+                          type="text"
+                          name="description"
+                          value={item.description}
+                          onChange={(e) => handleInputChange(index, e)}
+                          placeholder="Material or section specification"
+                        />
+                      </div>
+
+                      <div className="field-grid-2">
+                        <div className="field">
+                          <label
+                            className="field-label"
+                            htmlFor={`mi-q-wpm-${index}`}
+                          >
+                            Weight / mtr (kg)
+                          </label>
+                          <input
+                            id={`mi-q-wpm-${index}`}
+                            type="number"
+                            inputMode="decimal"
+                            className="input-mono"
+                            name="wpm"
+                            value={item.wpm}
+                            onChange={(e) => handleInputChange(index, e)}
+                            placeholder="Optional"
+                            min="0"
+                            step="any"
+                          />
+                        </div>
+
+                        <div className="field">
+                          <label
+                            className="field-label"
+                            htmlFor={`mi-q-unit-${index}`}
+                          >
+                            Unit
+                          </label>
+                          <input
+                            id={`mi-q-unit-${index}`}
+                            type="text"
+                            name="unit"
+                            value={item.unit}
+                            onChange={(e) => handleInputChange(index, e)}
+                            placeholder="mtr, kg, nos"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="field-grid-2">
+                        <div className="field">
+                          <label
+                            className="field-label"
+                            htmlFor={`mi-q-qty-${index}`}
+                          >
+                            Quantity
+                          </label>
+                          <input
+                            id={`mi-q-qty-${index}`}
+                            type="number"
+                            inputMode="decimal"
+                            className="input-mono"
+                            name="quantity"
+                            value={item.quantity}
+                            onChange={(e) => handleInputChange(index, e)}
+                            min="0"
+                            step="any"
+                          />
+                        </div>
+
+                        <div className="field">
+                          <label
+                            className="field-label"
+                            htmlFor={`mi-q-rate-${index}`}
+                          >
+                            Rate (₹)<span className="field-required">*</span>
+                          </label>
+                          <input
+                            id={`mi-q-rate-${index}`}
+                            type="number"
+                            inputMode="decimal"
+                            className="input-mono"
+                            name="rate"
+                            value={item.rate}
+                            onChange={(e) => handleInputChange(index, e)}
+                            placeholder="0.00"
+                            min="0"
+                            step="any"
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  className="add-item-btn"
+                  type="button"
+                  onClick={addItem}
+                  disabled={items.length >= 15}
+                >
+                  <Plus size={18} strokeWidth={2.2} />
+                  <span>
+                    {items.length >= 15 ? "Maximum 15 items reached" : "Add Item"}
+                  </span>
+                </button>
+              </section>
+
+              <section className="form-section">
+                <div className="form-section-header">
+                  <h2 className="form-section-title">Additional Charges</h2>
+                  <span className="form-section-meta tabular-nums">
+                    ₹{extraChargesTotal.toLocaleString("en-IN", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </span>
+                </div>
+
+                <div className="field-grid-2">
+                  <div className="field">
+                    <label className="field-label" htmlFor="mi-q-fabexp">
+                      Fabrication Expense (₹)
+                    </label>
+                    <input
+                      id="mi-q-fabexp"
+                      type="number"
+                      inputMode="decimal"
+                      className="input-mono"
+                      value={fabricationExpenseAmount}
+                      onChange={(e) =>
+                        setFabricationExpenseAmount(e.target.value)
+                      }
+                      placeholder="0.00"
+                      min="0"
+                      step="any"
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label className="field-label" htmlFor="mi-q-wastage">
+                      Wastage (₹)
+                    </label>
+                    <input
+                      id="mi-q-wastage"
+                      type="number"
+                      inputMode="decimal"
+                      className="input-mono"
+                      value={wastageAmount}
+                      onChange={(e) => setWastageAmount(e.target.value)}
+                      placeholder="0.00"
+                      min="0"
+                      step="any"
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label className="field-label" htmlFor="mi-q-profit">
+                      Net Profit (₹)
+                    </label>
+                    <input
+                      id="mi-q-profit"
+                      type="number"
+                      inputMode="decimal"
+                      className="input-mono"
+                      value={netProfitAmount}
+                      onChange={(e) => setNetProfitAmount(e.target.value)}
+                      placeholder="0.00"
+                      min="0"
+                      step="any"
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label className="field-label" htmlFor="mi-q-transport">
+                      Transport Charges (₹)
+                    </label>
+                    <input
+                      id="mi-q-transport"
+                      type="number"
+                      inputMode="decimal"
+                      className="input-mono"
+                      value={transportChargesAmount}
+                      onChange={(e) =>
+                        setTransportChargesAmount(e.target.value)
+                      }
+                      placeholder="0.00"
+                      min="0"
+                      step="any"
+                    />
+                  </div>
+                </div>
+
+                <div className="subsection-divider">
+                  <div className="item-block-header" style={{ marginBottom: 10 }}>
+                    <h3 className="subsection-title" style={{ margin: 0 }}>
+                      Fabrication Charges
+                    </h3>
+                    <span className="item-amount-value">
+                      ₹{fabricationChargesAmount.toLocaleString("en-IN", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </span>
+                  </div>
+
+                  <div className="field-grid-3">
+                    <div className="field">
+                      <label className="field-label" htmlFor="mi-q-fab-unit">
+                        Unit
+                      </label>
+                      <input
+                        id="mi-q-fab-unit"
+                        type="text"
+                        value={fabricationChargesUnit}
+                        onChange={(e) =>
+                          setFabricationChargesUnit(e.target.value)
+                        }
+                        placeholder="kg / sqft"
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="field-label" htmlFor="mi-q-fab-qty">
+                        Qty
+                      </label>
+                      <input
+                        id="mi-q-fab-qty"
+                        type="number"
+                        inputMode="decimal"
+                        className="input-mono"
+                        value={fabricationChargesQuantity}
+                        onChange={(e) =>
+                          setFabricationChargesQuantity(e.target.value)
+                        }
+                        placeholder="0"
+                        min="0"
+                        step="any"
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="field-label" htmlFor="mi-q-fab-rate">
+                        Rate (₹)
+                      </label>
+                      <input
+                        id="mi-q-fab-rate"
+                        type="number"
+                        inputMode="decimal"
+                        className="input-mono"
+                        value={fabricationChargesRate}
+                        onChange={(e) =>
+                          setFabricationChargesRate(e.target.value)
+                        }
+                        placeholder="0"
+                        min="0"
+                        step="any"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="form-section">
+                <div className="form-section-header">
+                  <h2 className="form-section-title">Notes & Measurement</h2>
+                  <span className="form-section-meta">Optional</span>
+                </div>
+
+                <div className="field-stack">
+                  <div className="field-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="mi-q-measure">
+                        Measurement
+                      </label>
+                      <input
+                        id="mi-q-measure"
+                        type="text"
+                        name="measurement"
+                        value={measurement}
+                        onChange={(e) => setMeasurement(e.target.value)}
+                        placeholder="e.g. 240 sq.ft"
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="field-label" htmlFor="mi-q-sf">
+                        Per Sq.ft / Meter Note
+                      </label>
+                      <input
+                        id="mi-q-sf"
+                        type="text"
+                        value={sfAmount}
+                        onChange={(e) => setSfAmount(e.target.value)}
+                        placeholder="e.g. ₹450 / sq.ft"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label className="field-label" htmlFor="mi-q-note">
+                      Additional Note
+                    </label>
+                    <input
+                      id="mi-q-note"
+                      type="text"
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      placeholder="Terms, delivery timeline, or remarks"
+                    />
+                  </div>
+                </div>
+              </section>
             </div>
 
-            <button
-              className="remove-button"
-              type="button"
-              onClick={() => removeItem(index)}
-            >
-              Remove Item
-            </button>
-            <hr />
-          </div>
-        ))}
-        <button className="add-button" type="button" onClick={addItem}>
-          Add Item
-        </button>
-
-<div>
-          <h3>Additional Charges</h3>
-          <div>
-            <label>
-              Fabrication Expense:
-              <input
-                type="number"
-                value={fabricationExpenseAmount}
-                onChange={(e) => setFabricationExpenseAmount(e.target.value)}
-                min="0"
+            <aside className="doc-side-col">
+              <QuoteSummaryPanel
+                itemsTotal={itemsTotal}
+                totalKg={totalKg}
+                extraChargesTotal={extraChargesTotal}
+                grandTotal={grandTotal}
+                submitLabel="Generate Quotation"
+                itemCount={items.length}
               />
-            </label>
+            </aside>
           </div>
-          <div>
-            <label>
-              Wastage Amount:
-              <input
-                type="number"
-                value={wastageAmount}
-                onChange={(e) => setWastageAmount(e.target.value)}
-                min="0"
-              />
-            </label>
-          </div>
-          <div>
-            <label>
-              Net Profit:
-              <input
-                type="number"
-                value={netProfitAmount}
-                onChange={(e) => setNetProfitAmount(e.target.value)}
-                min="0"
-              />
-            </label>
-          </div>
-          <div>
-            <label>
-              Transport Charges:
-              <input
-                type="number"
-                value={transportChargesAmount}
-                onChange={(e) => setTransportChargesAmount(e.target.value)}
-                min="0"
-              />
-            </label>
-          </div>
-          <h3>Fabrication Charges</h3>
-          <div>
-            <label>
-              Unit:
-              <input
-                type="text"
-                value={fabricationChargesUnit}
-                onChange={(e) => setFabricationChargesUnit(e.target.value)}
-              />
-            </label>
-          </div>
-          <div>
-            <label>
-              Quantity:
-              <input
-                type="number"
-                value={fabricationChargesQuantity}
-                onChange={(e) => setFabricationChargesQuantity(e.target.value)}
-              />
-            </label>
-          </div>
-          <div>
-            <label>
-              Rate:
-              <input
-                type="number"
-                value={fabricationChargesRate}
-                onChange={(e) => setFabricationChargesRate(e.target.value)}
-                min="0"
-              />
-            </label>
-          </div>
-        </div>
-
-        
-        <div className="total-amount">
-          <h3>Total Amount: ₹{calculateTotal().toFixed(2)}</h3>
-        </div>
-        <div>
-          <label>Measurement </label>
-          <input
-            type="text"
-            name="rate"
-            value={measurement}
-            onChange={(e) => setMeasurement(e.target.value)}
-          />
-        </div>
-        <div>
-          <label>Note for per Square feet/meter </label>
-          <input
-            type="text"
-            name="rate"
-            value={sfAmount}
-            onChange={(e) => setSfAmount(e.target.value)}
-          />
-        </div>
-        <div>
-            <label>Description </label>
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Enter Note "
-            />
-          </div>
-        <button className="generate-button" type="submit">
-          Generate Quotation
-        </button>
-      </form>
+        </form>
+      </main>
     </div>
   );
 }

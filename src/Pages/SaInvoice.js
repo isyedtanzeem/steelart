@@ -5,6 +5,9 @@ import "jspdf-autotable";
 import signature from "./Images/signature.png";
 import logo from "./Images/saLogo.png";
 import { ToWords } from "to-words";
+import { Plus, Trash2, Copy, Check } from "lucide-react";
+import MobileTopBar from "../components/MobileTopBar";
+import { GstSegmentedControl, TaxSummaryPanel } from "../components/DocSummary";
 
 function InvoiceGenerator() {
   const [name, setName] = useState("");
@@ -14,38 +17,58 @@ function InvoiceGenerator() {
   const [shippedName, setShippedName] = useState("");
   const [shippedMobile, setShippedMobile] = useState("");
   const [shippedAddress, setShippedAddress] = useState("");
-  const [shippedGST, setShippedGST] = useState("");
+  const [sameAsBilled, setSameAsBilled] = useState(false);
 
   const getCurrentDate = () => {
     const today = new Date();
     const yyyy = today.getFullYear();
-    const mm = String(today.getMonth() + 1).padStart(2, "0"); // Months are zero-indexed
+    const mm = String(today.getMonth() + 1).padStart(2, "0");
     const dd = String(today.getDate()).padStart(2, "0");
-    return `$${dd}/${mm}/${yyyy}-`;
+    return `${yyyy}-${mm}-${dd}`;
   };
 
-  const [invoiceDate, setInvoiceDate] = useState(getCurrentDate()); // Default to today's date
-
+  const [invoiceDate, setInvoiceDate] = useState(getCurrentDate());
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [invoiceNumberError, setInvoiceNumberError] = useState("");
   const [gstType, setGstType] = useState("noGst");
-  const [invoiceType, setInvoiceType] = useState("Project");
-
   const [ewayBill, setewayBill] = useState("");
   const [vehicleNo, setVehicleNo] = useState("");
-  const [mobileError, setMobileError] = useState("");
 
   const [items, setItems] = useState([
-    { description: "", quantity: 1, rate: 0, amount: 0 },
+    { description: "", hsn: "", unit: "", quantity: 1, rate: "", amount: 0 },
   ]);
+
+  const handleBilledChange = (field, value) => {
+    if (field === "name") {
+      setName(value);
+      if (sameAsBilled) setShippedName(value);
+    } else if (field === "mobile") {
+      setMobile(value);
+      if (sameAsBilled) setShippedMobile(value);
+    } else if (field === "address") {
+      setAddress(value);
+      if (sameAsBilled) setShippedAddress(value);
+    }
+  };
+
+  const toggleSameAsBilled = () => {
+    const next = !sameAsBilled;
+    setSameAsBilled(next);
+    if (next) {
+      setShippedName(name);
+      setShippedMobile(mobile);
+      setShippedAddress(address);
+    }
+  };
 
   const handleInputChange = (index, e) => {
     const values = [...items];
     values[index][e.target.name] = e.target.value;
 
-    // Recalculate amount for the item
     if (e.target.name === "quantity" || e.target.name === "rate") {
-      values[index].amount = values[index].quantity * values[index].rate;
+      const qty = parseFloat(values[index].quantity) || 0;
+      const rate = parseFloat(values[index].rate) || 0;
+      values[index].amount = Number((qty * rate).toFixed(2));
     }
 
     setItems(values);
@@ -53,26 +76,22 @@ function InvoiceGenerator() {
 
   const addItem = () => {
     if (items.length < 15) {
-      setItems([...items, { description: "", quantity: 1, rate: 0, amount: 0 }]);
-    } else {
-      console.log("Cannot add more than 15 items");
+      setItems([
+        ...items,
+        { description: "", hsn: "", unit: "", quantity: 1, rate: "", amount: 0 },
+      ]);
     }
   };
-  
 
   const removeItem = (index) => {
+    if (items.length === 1) return;
     const values = [...items];
     values.splice(index, 1);
     setItems(values);
   };
 
   const calculateTotal = () => {
-    return items.reduce((acc, item) => acc + item.amount, 0);
-  };
-
-  const validateGST = (gstNumber) => {
-    // Validate if GST number is 15 characters
-    return gstNumber.length === 15;
+    return items.reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
   };
 
   const generatePDF = () => {
@@ -83,7 +102,7 @@ function InvoiceGenerator() {
     doc.setFontSize(40);
     doc.setTextColor(237, 104, 2);
     doc.setFont("helvetica", "bold");
-    doc.text("STEEL ART", 64, 28); // Company Name
+    doc.text("STEEL ART", 64, 28);
     doc.setTextColor(0, 0, 0);
     doc.setFont("calibri", "none");
 
@@ -92,24 +111,22 @@ function InvoiceGenerator() {
       "Ground Floor, 240/2, Amalodbhava Nagara, Begur Main Road, Bengaluru - 560068",
       54,
       34
-    ); // Company Address
-    doc.text("GST No: 29AALPZ8892L1Z8", 64, 40); // Company GST No
-    doc.text("Mobile: +91 9900 693 336", 122, 40); // Company Mobile No
+    );
+    doc.text("GST No: 29AALPZ8892L1Z8", 64, 40);
+    doc.text("Mobile: +91 9900 693 336", 122, 40);
     doc.line(14, 50, 200, 50);
 
-    // Adding Invoice Title
     doc.setFontSize(16);
     doc.setFont("helvetica", "bold");
     doc.text(`Tax Invoice`, 98, 48);
 
-    // Invoice Details
     doc.setFontSize(10);
     doc.setFont("helvetica", "none");
-    doc.setTextColor(0, 0, 0); // Set color to black
+    doc.setTextColor(0, 0, 0);
     doc.text("Invoice Number: ", 14, 56);
-    doc.setTextColor(255, 0, 0); // Set color to red
+    doc.setTextColor(255, 0, 0);
     doc.text(invoiceNumber, doc.getTextWidth("Invoice Number: ") + 14, 56);
-    doc.setTextColor(0, 0, 0); // Reset color to black after this
+    doc.setTextColor(0, 0, 0);
     const formatDate = (date) => {
       const [year, month, day] = date.split("-");
       return `${day}/${month}/${year}`;
@@ -124,11 +141,9 @@ function InvoiceGenerator() {
     doc.text(`Details of Consignee (Shipped To)`, 115, 75);
     doc.line(14, 78, 200, 78);
 
-    //Billed To
     doc.text(`Name: ${name}`, 14, 83);
     doc.text(`Mobile: ${mobile}`, 14, 88);
-    // Address with wrapping
-    const maxLineWidth = 98; // Adjust as per your layout
+    const maxLineWidth = 98;
     const wrappedAddress = doc.splitTextToSize(
       `Address: ${address}`,
       maxLineWidth
@@ -136,7 +151,6 @@ function InvoiceGenerator() {
     doc.text(wrappedAddress, 14, 93);
     doc.text(`GST No: ${customerGST.toLocaleUpperCase()}`, 14, 102);
 
-    //Shipped To
     doc.text(`Name: ${shippedName}`, 114, 83);
     doc.text(`Mobile: ${shippedMobile}`, 114, 88);
     const wrappedAddressShip = doc.splitTextToSize(
@@ -144,54 +158,49 @@ function InvoiceGenerator() {
       maxLineWidth
     );
     doc.text(wrappedAddressShip, 114, 93);
-    // doc.text(`GST No: ${shippedGST.toLocaleUpperCase()}`, 114, 107);
 
-    // Table Headers
     const headers = [
       ["No", "Description", "HSN", "Rate", "Unit", "Qty", "Amount"],
     ];
     const data = items.map((item, index) => [
-      index + 1, // Serial number (Sl No)
+      index + 1,
       item.description,
       item.hsn,
-      item.rate,
+      item.rate || 0,
       item.unit,
       item.quantity,
       item.amount,
     ]);
 
-    // Adding Table to PDF
-    // Ensure the data contains exactly 15 rows
-const fixedRows = 15;
-while (data.length < fixedRows) {
-  data.push(["", "", "", "", "", ""]); // Add blank rows
-}
+    const fixedRows = 15;
+    while (data.length < fixedRows) {
+      data.push(["", "", "", "", "", ""]);
+    }
 
-doc.autoTable({
-  head: headers,
-  body: data.slice(0, fixedRows), // Ensure only the first 15 rows are displayed
-  startY: 106,
-  theme: "grid",
-  headStyles: {
-    fillColor: [237, 104, 2], // Blue background for header
-    textColor: [255, 255, 255], // White text for header
-    fontSize: 9, // Header font size
-  },
-  bodyStyles: {
-    fontSize: 9, // Body font size
-  },
-  alternateRowStyles: {
-    fillColor: [245, 245, 245], // Light gray background for alternate rows
-  },
-  columnStyles: {
-    3: { halign: "right" }, // Right alignment for 'Rate' column
-    5: { halign: "center" }, // Center alignment for 'Amount' column
-    2: { halign: "center" }, // Center alignment for 'HSN' column
-    4: { halign: "center" }, // Center alignment for 'Unit' column
-    6: { halign: "right" }, // Right alignment for 'Quantity' column
-  },
-});
-
+    doc.autoTable({
+      head: headers,
+      body: data.slice(0, fixedRows),
+      startY: 106,
+      theme: "grid",
+      headStyles: {
+        fillColor: [237, 104, 2],
+        textColor: [255, 255, 255],
+        fontSize: 9,
+      },
+      bodyStyles: {
+        fontSize: 9,
+      },
+      alternateRowStyles: {
+        fillColor: [245, 245, 245],
+      },
+      columnStyles: {
+        3: { halign: "right" },
+        5: { halign: "center" },
+        2: { halign: "center" },
+        4: { halign: "center" },
+        6: { halign: "right" },
+      },
+    });
 
     const toWords = new ToWords({
       localeCode: "en-IN",
@@ -201,7 +210,6 @@ doc.autoTable({
         ignoreZeroCurrency: false,
         doNotAddOnly: false,
         currencyOptions: {
-          // can be used to override defaults for the selected locale
           name: "Rupee",
           plural: "Rupees",
           symbol: "₹",
@@ -213,7 +221,7 @@ doc.autoTable({
         },
       },
     });
-    // GST Calculation
+
     const totalAmount = calculateTotal();
     let gstAmount = 0;
     let cgstAmount = 0;
@@ -229,57 +237,55 @@ doc.autoTable({
       gstAmount = igstAmount;
     }
 
-    // Calculate all amounts
-const finalAmount = totalAmount + gstAmount;
-const roundedFinalAmount = Math.round(finalAmount); // Round the total amount to the nearest integer
-const roundOffAmount = roundedFinalAmount - finalAmount; // Calculate the rounding adjustment
+    const finalAmount = totalAmount + gstAmount;
+    const roundedFinalAmount = Math.round(finalAmount);
+    const roundOffAmount = roundedFinalAmount - finalAmount;
 
-// Displaying amounts in the PDF
-doc.text(
-  `Subtotal: ${subTotal.toFixed(2)}`,
-  195,
-  doc.lastAutoTable.finalY + 6,
-  "right"
-);
-if (cgstAmount > 0 && sgstAmount > 0) {
-  doc.text(
-    `CGST: ${cgstAmount.toFixed(2)}`,
-    195,
-    doc.lastAutoTable.finalY + 12,
-    "right"
-  );
-  doc.text(
-    `SGST: ${sgstAmount.toFixed(2)}`,
-    195,
-    doc.lastAutoTable.finalY + 16,
-    "right"
-  );
-} else if (igstAmount > 0) {
-  doc.text(
-    `IGST: ${igstAmount.toFixed(2)}`,
-    195,
-    doc.lastAutoTable.finalY + 12,
-    "right"
-  );
-}
-doc.text(
-  `GST Amount: ${gstAmount.toFixed(2)}`,
-  195,
-  doc.lastAutoTable.finalY + 20,
-  "right"
-);
-doc.text(
-  `Rounding Off: ${roundOffAmount.toFixed(2)}`,
-  195,
-  doc.lastAutoTable.finalY + 25,
-  "right"
-);
-doc.text(
-  `Total Amount: ${roundedFinalAmount.toFixed(2)}`,
-  195,
-  doc.lastAutoTable.finalY + 32,
-  "right"
-);
+    doc.text(
+      `Subtotal: ${subTotal.toFixed(2)}`,
+      195,
+      doc.lastAutoTable.finalY + 6,
+      "right"
+    );
+    if (cgstAmount > 0 && sgstAmount > 0) {
+      doc.text(
+        `CGST: ${cgstAmount.toFixed(2)}`,
+        195,
+        doc.lastAutoTable.finalY + 12,
+        "right"
+      );
+      doc.text(
+        `SGST: ${sgstAmount.toFixed(2)}`,
+        195,
+        doc.lastAutoTable.finalY + 16,
+        "right"
+      );
+    } else if (igstAmount > 0) {
+      doc.text(
+        `IGST: ${igstAmount.toFixed(2)}`,
+        195,
+        doc.lastAutoTable.finalY + 12,
+        "right"
+      );
+    }
+    doc.text(
+      `GST Amount: ${gstAmount.toFixed(2)}`,
+      195,
+      doc.lastAutoTable.finalY + 20,
+      "right"
+    );
+    doc.text(
+      `Rounding Off: ${roundOffAmount.toFixed(2)}`,
+      195,
+      doc.lastAutoTable.finalY + 25,
+      "right"
+    );
+    doc.text(
+      `Total Amount: ${roundedFinalAmount.toFixed(2)}`,
+      195,
+      doc.lastAutoTable.finalY + 32,
+      "right"
+    );
 
     doc.line(
       14,
@@ -311,18 +317,17 @@ doc.text(
     doc.text("IFSC  : KKBK0008057", 14, doc.lastAutoTable.finalY + 62);
     doc.text("Branch: BOMMANAHALLI", 14, doc.lastAutoTable.finalY + 66);
 
-    doc.setTextColor(50, 86, 168); // Set text color to RGB (237, 104, 2)
+    doc.setTextColor(50, 86, 168);
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(13); // Set font size to 14
+    doc.setFontSize(13);
     doc.text("For Steel Art", 96, doc.lastAutoTable.finalY + 48);
     doc.addImage(signature, "PNG", 92, doc.lastAutoTable.finalY + 50, 40, 20);
     doc.setFont("helvetica", "none");
 
     doc.setTextColor(0, 0, 0);
-    doc.setFontSize(10); // Set font size to 14
+    doc.setFontSize(10);
     doc.text("Receiver's Signature", 155, doc.lastAutoTable.finalY + 66);
 
-    // Saving PDF
     doc.save(`SaInvoice-${invoiceNumber}.pdf`);
   };
 
@@ -331,265 +336,421 @@ doc.text(
     generatePDF();
   };
 
+  const subTotal = calculateTotal();
+
   return (
-    <div className="invoice-container">
-      <div className="invoice-header">
-        <h2>Generate Invoice</h2>
-      </div>
-      <form className="invoice-form" onSubmit={handleSubmit}>
-        <div className="input-group">
-          <div>
-            <input
-              type="text"
-              value={invoiceNumber}
-              onChange={(e) => {
-                const value = e.target.value;
+    <div className="doc-page theme-sa">
+      <MobileTopBar
+        title="Tax Invoice"
+        company="Steel Art"
+        backTo="/SaHome"
+        switchTo="/MiInvoice"
+        switchLabel="Misba"
+      />
 
-                // Allow only digits
-                if (/^\d*$/.test(value)) {
-                  setInvoiceNumber(value); // Update the invoice number if it matches the pattern
-                  setInvoiceNumberError(""); // Clear the error message if input is valid
-                } else {
-                  setInvoiceNumberError("Invoice number must be numeric");
-                }
-              }}
-              placeholder="Enter Invoice Number"
-              required
-            />
-            {invoiceNumberError && (
-              <div style={{ color: "red" }}>{invoiceNumberError}</div>
-            )}{" "}
-            {/* Display error */}
-          </div>
+      <main className="invoice-container">
+        <form onSubmit={handleSubmit}>
+          <div className="doc-layout">
+            <div className="doc-main-col">
+              {/* Document Metadata */}
+              <section className="form-section">
+                <div className="form-section-header">
+                  <h2 className="form-section-title">Invoice Details</h2>
+                  <span className="form-section-meta">Karnataka · Code 29</span>
+                </div>
 
-          <div>
-            <label>Invoice Date:</label>
-            <input
-              type="date"
-              value={invoiceDate}
-              onChange={(e) => setInvoiceDate(e.target.value)}
-              required
-            />
-          </div>
-        </div>
+                <div className="field-grid-2">
+                  <div className="field">
+                    <label className="field-label" htmlFor="sa-inv-num">
+                      Invoice Number<span className="field-required">*</span>
+                    </label>
+                    <input
+                      id="sa-inv-num"
+                      type="text"
+                      inputMode="numeric"
+                      className="input-mono"
+                      value={invoiceNumber}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (/^\d*$/.test(value)) {
+                          setInvoiceNumber(value);
+                          setInvoiceNumberError("");
+                        } else {
+                          setInvoiceNumberError("Invoice number must be numeric");
+                        }
+                      }}
+                      placeholder="e.g. 1042"
+                      required
+                    />
+                    {invoiceNumberError && (
+                      <span className="field-error">{invoiceNumberError}</span>
+                    )}
+                  </div>
 
-        <div className="input-group">
-          <label style={{ fontWeight: "bold", fontSize: "20px" }}>
-            Billed To
-          </label>
-          <div>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Enter Customer Name"
-              required
-            />
-          </div>
-          <div>
-            <label> </label>
-            <input
-              type="text"
-              value={mobile}
-              onChange={(e) => setMobile(e.target.value)}
-              placeholder="Enter Mobile Number"
-            />
-            {mobileError && <div style={{ color: "red" }}>{mobileError}</div>}{" "}
-            {/* Display error */}
-          </div>
-          <div>
-            <label></label>
-            <input
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Enter Address"
-            />
-          </div>
-          <div>
-            <label> </label>
-            <input
-              type="text"
-              value={customerGST}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (value === "" || value.length <= 15) {
-                  setCustomerGST(value); // Update only if value is empty or 15 characters or less
-                }
-              }}
-              placeholder="Enter Customer GST No (15 characters)"
-            />
-          </div>
-        </div>
-        <div className="input-group">
-          <label style={{ fontWeight: "bold", fontSize: "20px" }}>
-            Shipped To
-          </label>
-          <div>
-            <label> </label>
-            <input
-              type="text"
-              value={shippedName}
-              onChange={(e) => setShippedName(e.target.value)}
-              placeholder="Enter Customer Name"
-            />
-          </div>
-          <div>
-            <label> </label>
-            <input
-              type="text"
-              value={shippedMobile}
-              onChange={(e) => setShippedMobile(e.target.value)}
-              placeholder="Enter Mobile Number"
-            />
-            {mobileError && <div style={{ color: "red" }}>{mobileError}</div>}{" "}
-            {/* Display error */}
-          </div>
-          <div>
-            <label> </label>
-            <input
-              type="text"
-              value={shippedAddress}
-              onChange={(e) => setShippedAddress(e.target.value)}
-              placeholder="Enter Address"
-            />
-          </div>
-          {/* <div>
-          <label> </label>
-            <input
-              type="text"
-              value={shippedGST}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (value === "" || value.length <= 15) {
-                  setShippedGST(value); // Update only if value is empty or 15 characters or less
-                }
-              }}
-              placeholder="Enter Customer GST No (15 characters)"
-            />
-          </div> */}
-        </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="sa-inv-date">
+                      Invoice Date<span className="field-required">*</span>
+                    </label>
+                    <input
+                      id="sa-inv-date"
+                      type="date"
+                      value={invoiceDate}
+                      onChange={(e) => setInvoiceDate(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+              </section>
 
-        <div className="input-group">
-          <div>
-            <label></label>
-            <input
-              type="text"
-              value={ewayBill}
-              onChange={(e) => setewayBill(e.target.value)}
-              placeholder="Enter EWay Bill No"
-            />
-          </div>
-          <div>
-            <label></label>
-            <input
-              type="text"
-              value={vehicleNo}
-              onChange={(e) => setVehicleNo(e.target.value)}
-              placeholder="Enter Vehicle No"
-            />
-          </div>
-          <div className="input-group">
-            <label></label>
-            <select
-              value={gstType}
-              onChange={(e) => setGstType(e.target.value)}
-              required
-            >
-              <option value="noGst">No GST</option>
-              <option value="cgstSgst">9% CGST + 9% SGST</option>
-              <option value="igst">18% IGST</option>
-            </select>
-          </div>
-        </div>
+              {/* Billed To */}
+              <section className="form-section">
+                <div className="form-section-header">
+                  <h2 className="form-section-title">Billed To</h2>
+                  <span className="form-section-meta">Consignee</span>
+                </div>
 
-        <h3>Items</h3>
-        {items.map((item, index) => (
-          <div className="item-row" key={index}>
-            <div className="input-group">
-              <div>
-                <label></label>
-                <input
-                  type="text"
-                  name="description"
-                  value={item.description}
-                  onChange={(e) => handleInputChange(index, e)}
-                  placeholder="Enter Item Description"
-                />
-              </div>
+                <div className="field-stack">
+                  <div className="field">
+                    <label className="field-label" htmlFor="sa-billed-name">
+                      Customer Name<span className="field-required">*</span>
+                    </label>
+                    <input
+                      id="sa-billed-name"
+                      type="text"
+                      value={name}
+                      onChange={(e) => handleBilledChange("name", e.target.value)}
+                      placeholder="Enter customer or company name"
+                      required
+                    />
+                  </div>
 
-              <div>
-                <label></label>
-                <input
-                  type="text"
-                  name="hsn"
-                  value={item.hsn}
-                  onChange={(e) => handleInputChange(index, e)}
-                  placeholder="Enter HSN"
-                />
-              </div>
+                  <div className="field-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="sa-billed-mobile">
+                        Mobile Number
+                      </label>
+                      <input
+                        id="sa-billed-mobile"
+                        type="tel"
+                        inputMode="tel"
+                        value={mobile}
+                        onChange={(e) =>
+                          handleBilledChange("mobile", e.target.value)
+                        }
+                        placeholder="10-digit mobile"
+                      />
+                    </div>
 
-              <div>
-                <label>Rate:</label>
-                <input
-                  type="number"
-                  name="rate"
-                  value={item.rate}
-                  onChange={(e) => handleInputChange(index, e)}
-                  min="0"
-                  step="any" 
-                />
-              </div>
+                    <div className="field">
+                      <label className="field-label" htmlFor="sa-billed-gst">
+                        Customer GSTIN
+                      </label>
+                      <input
+                        id="sa-billed-gst"
+                        type="text"
+                        className="input-mono"
+                        value={customerGST}
+                        onChange={(e) => {
+                          const value = e.target.value.toUpperCase();
+                          if (value === "" || value.length <= 15) {
+                            setCustomerGST(value);
+                          }
+                        }}
+                        placeholder="15-character GSTIN"
+                      />
+                    </div>
+                  </div>
 
-              <div>
-                <label></label>
-                <input
-                  type="text"
-                  name="unit"
-                  value={item.unit}
-                  onChange={(e) => handleInputChange(index, e)}
-                  placeholder="Enter Unit"
-                />
-              </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="sa-billed-address">
+                      Billing Address
+                    </label>
+                    <input
+                      id="sa-billed-address"
+                      type="text"
+                      value={address}
+                      onChange={(e) =>
+                        handleBilledChange("address", e.target.value)
+                      }
+                      placeholder="Street, area, city"
+                    />
+                  </div>
+                </div>
+              </section>
 
-              <div>
-                <label>Quantity:</label>
-                <input
-                  type="number"
-                  name="quantity"
-                  value={item.quantity}
-                  onChange={(e) => handleInputChange(index, e)}
-                  min="1"
-                />
-              </div>
+              {/* Shipped To */}
+              <section className="form-section">
+                <div className="form-section-header">
+                  <h2 className="form-section-title">Shipped To</h2>
+                  <button
+                    type="button"
+                    className={`inline-toggle-btn ${sameAsBilled ? "is-active" : ""}`}
+                    onClick={toggleSameAsBilled}
+                  >
+                    {sameAsBilled ? <Check size={14} /> : <Copy size={14} />}
+                    <span>Same as Billed To</span>
+                  </button>
+                </div>
 
-              <div>
-                <label></label>
-                <input type="text" value={item.amount} readOnly />
-              </div>
+                <div className="field-stack">
+                  <div className="field-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="sa-ship-name">
+                        Recipient Name
+                      </label>
+                      <input
+                        id="sa-ship-name"
+                        type="text"
+                        value={shippedName}
+                        onChange={(e) => {
+                          setSameAsBilled(false);
+                          setShippedName(e.target.value);
+                        }}
+                        placeholder="Recipient name"
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="field-label" htmlFor="sa-ship-mobile">
+                        Mobile Number
+                      </label>
+                      <input
+                        id="sa-ship-mobile"
+                        type="tel"
+                        inputMode="tel"
+                        value={shippedMobile}
+                        onChange={(e) => {
+                          setSameAsBilled(false);
+                          setShippedMobile(e.target.value);
+                        }}
+                        placeholder="Contact number"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label className="field-label" htmlFor="sa-ship-address">
+                      Delivery Address
+                    </label>
+                    <input
+                      id="sa-ship-address"
+                      type="text"
+                      value={shippedAddress}
+                      onChange={(e) => {
+                        setSameAsBilled(false);
+                        setShippedAddress(e.target.value);
+                      }}
+                      placeholder="Site or delivery address"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              {/* Dispatch & Tax */}
+              <section className="form-section">
+                <div className="form-section-header">
+                  <h2 className="form-section-title">Dispatch & Tax</h2>
+                  <span className="form-section-meta">Optional</span>
+                </div>
+
+                <div className="field-stack">
+                  <div className="field-grid-2">
+                    <div className="field">
+                      <label className="field-label" htmlFor="sa-eway">
+                        E-Way Bill No.
+                      </label>
+                      <input
+                        id="sa-eway"
+                        type="text"
+                        className="input-mono"
+                        value={ewayBill}
+                        onChange={(e) => setewayBill(e.target.value)}
+                        placeholder="Optional"
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label className="field-label" htmlFor="sa-vehicle">
+                        Vehicle No.
+                      </label>
+                      <input
+                        id="sa-vehicle"
+                        type="text"
+                        className="input-mono"
+                        value={vehicleNo}
+                        onChange={(e) => setVehicleNo(e.target.value.toUpperCase())}
+                        placeholder="e.g. KA01AB1234"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <span className="field-label">GST Mode</span>
+                    <GstSegmentedControl value={gstType} onChange={setGstType} />
+                  </div>
+                </div>
+              </section>
+
+              {/* Line Items */}
+              <section className="form-section">
+                <div className="form-section-header">
+                  <h2 className="form-section-title">Line Items</h2>
+                  <span className="form-section-meta tabular-nums">
+                    {items.length} / 15
+                  </span>
+                </div>
+
+                <div className="items-list">
+                  {items.map((item, index) => (
+                    <div className="item-block" key={index}>
+                      <div className="item-block-header">
+                        <span className="item-index">Item {index + 1}</span>
+                        <div className="item-amount-preview">
+                          <span className="item-amount-value">
+                            ₹{(Number(item.amount) || 0).toLocaleString("en-IN", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </span>
+                          {items.length > 1 && (
+                            <button
+                              className="item-remove-btn"
+                              type="button"
+                              onClick={() => removeItem(index)}
+                              aria-label={`Remove item ${index + 1}`}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="field">
+                        <label
+                          className="field-label"
+                          htmlFor={`sa-inv-desc-${index}`}
+                        >
+                          Description
+                        </label>
+                        <input
+                          id={`sa-inv-desc-${index}`}
+                          type="text"
+                          name="description"
+                          value={item.description}
+                          onChange={(e) => handleInputChange(index, e)}
+                          placeholder="Item name or specification"
+                        />
+                      </div>
+
+                      <div className="field-grid-2">
+                        <div className="field">
+                          <label
+                            className="field-label"
+                            htmlFor={`sa-inv-hsn-${index}`}
+                          >
+                            HSN Code
+                          </label>
+                          <input
+                            id={`sa-inv-hsn-${index}`}
+                            type="text"
+                            inputMode="numeric"
+                            className="input-mono"
+                            name="hsn"
+                            value={item.hsn || ""}
+                            onChange={(e) => handleInputChange(index, e)}
+                            placeholder="e.g. 7308"
+                          />
+                        </div>
+
+                        <div className="field">
+                          <label
+                            className="field-label"
+                            htmlFor={`sa-inv-unit-${index}`}
+                          >
+                            Unit
+                          </label>
+                          <input
+                            id={`sa-inv-unit-${index}`}
+                            type="text"
+                            name="unit"
+                            value={item.unit || ""}
+                            onChange={(e) => handleInputChange(index, e)}
+                            placeholder="mtr, kg, nos"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="field-grid-2">
+                        <div className="field">
+                          <label
+                            className="field-label"
+                            htmlFor={`sa-inv-rate-${index}`}
+                          >
+                            Rate (₹)
+                          </label>
+                          <input
+                            id={`sa-inv-rate-${index}`}
+                            type="number"
+                            inputMode="decimal"
+                            className="input-mono"
+                            name="rate"
+                            value={item.rate}
+                            onChange={(e) => handleInputChange(index, e)}
+                            placeholder="0.00"
+                            min="0"
+                            step="any"
+                          />
+                        </div>
+
+                        <div className="field">
+                          <label
+                            className="field-label"
+                            htmlFor={`sa-inv-qty-${index}`}
+                          >
+                            Quantity
+                          </label>
+                          <input
+                            id={`sa-inv-qty-${index}`}
+                            type="number"
+                            inputMode="decimal"
+                            className="input-mono"
+                            name="quantity"
+                            value={item.quantity}
+                            onChange={(e) => handleInputChange(index, e)}
+                            min="0"
+                            step="any"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <button
+                  className="add-item-btn"
+                  type="button"
+                  onClick={addItem}
+                  disabled={items.length >= 15}
+                >
+                  <Plus size={18} strokeWidth={2.2} />
+                  <span>
+                    {items.length >= 15 ? "Maximum 15 items reached" : "Add Item"}
+                  </span>
+                </button>
+              </section>
             </div>
 
-            <button
-              className="remove-button"
-              type="button"
-              onClick={() => removeItem(index)}
-            >
-              Remove Item
-            </button>
-            <hr />
+            <aside className="doc-side-col">
+              <TaxSummaryPanel
+                subTotal={subTotal}
+                gstType={gstType}
+                submitLabel="Generate Invoice"
+                itemCount={items.length}
+              />
+            </aside>
           </div>
-        ))}
-
-        <button className="add-button" type="button" onClick={addItem}>
-          Add Item
-        </button>
-        <br />
-        <br />
-
-        <button className="generate-button" type="submit">
-          Generate Invoice
-        </button>
-      </form>
+        </form>
+      </main>
     </div>
   );
 }

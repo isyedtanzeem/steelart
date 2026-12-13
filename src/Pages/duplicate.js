@@ -45,7 +45,9 @@ function InvoiceGenerator() {
 
     // Recalculate amount for the item
     if (e.target.name === "quantity" || e.target.name === "rate") {
-      values[index].amount = values[index].quantity * values[index].rate;
+      const qty = parseFloat(values[index].quantity) || 0;
+      const rate = parseFloat(values[index].rate) || 0;
+      values[index].amount = Number((qty * rate).toFixed(2));
     }
 
     setItems(values);
@@ -534,7 +536,8 @@ function InvoiceGenerator() {
                   name="quantity"
                   value={item.quantity}
                   onChange={(e) => handleInputChange(index, e)}
-                  min="1"
+                  min="0"
+                  step="any"
                 />
               </div>
 
